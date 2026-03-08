@@ -1,16 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CarFront } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { useNavigate } from "@tanstack/react-router";
 import { FormField } from "@/components/ui/form-field";
 import { PageHeader } from "@/components/ui/page-header";
 import { createPayment, getRazorpayCheckoutKey } from "@/features/payments/api";
 import { useSession } from "@/features/auth/auth-query";
 import { createRental } from "@/features/rentals/api";
-import { listVehicles } from "@/features/vehicles/api";
+import { listVehicles, updateVehicle } from "@/features/vehicles/api";
 import { openRazorpayCheckout } from "@/lib/razorpay";
+import type { Vehicle } from "@/lib/types";
 
 const bookingSchema = z.object({
   startDate: z.string().min(1, "Start date is required"),
@@ -19,10 +21,22 @@ const bookingSchema = z.object({
 
 type BookingFormValues = z.infer<typeof bookingSchema>;
 
+const editVehicleSchema = z.object({
+  name: z.string().trim().min(2, "Min 2 characters"),
+  brand: z.string().trim().min(2, "Min 2 characters"),
+  model: z.string().trim().min(1, "Model is required"),
+  pricePerDay: z.coerce.number().positive("Price must be greater than zero"),
+});
+
+type EditVehicleFormValues = z.infer<typeof editVehicleSchema>;
+
 export function VehiclesPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useSession();
   const isUser = session.data?.role === "USER";
+  const isAdmin = session.data?.role === "ADMIN";
+  const isGuest = !session.data;
 
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState("");
@@ -30,7 +44,9 @@ export function VehiclesPage() {
   const [sortBy, setSortBy] = useState<"name" | "brand" | "pricePerDay">("name");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const bookingFormRef = useRef<HTMLElement | null>(null);
 
   const query = useQuery({
     queryKey: ["vehicles", { search, brand, status, sortBy, sortOrder }],
@@ -56,6 +72,14 @@ export function VehiclesPage() {
     },
   });
 
+  const updateVehicleMutation = useMutation({
+    mutationFn: ({ vehicleId, input }: { vehicleId: string; input: EditVehicleFormValues }) =>
+      updateVehicle(vehicleId, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+    },
+  });
+
   const {
     register,
     handleSubmit,
@@ -69,16 +93,39 @@ export function VehiclesPage() {
     },
   });
 
+  const {
+    register: registerEdit,
+    handleSubmit: handleSubmitEdit,
+    formState: { errors: editErrors },
+    reset: resetEditForm,
+  } = useForm<EditVehicleFormValues>({
+    resolver: zodResolver(editVehicleSchema),
+  });
+
   const brands = useMemo(() => {
     const values = query.data?.data.map((vehicle) => vehicle.brand) ?? [];
     return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
   }, [query.data]);
 
+  const selectedVehicle = useMemo(
+    () => query.data?.data.find((vehicle) => vehicle.id === selectedVehicleId) ?? null,
+    [query.data, selectedVehicleId],
+  );
+
+  useEffect(() => {
+    if (selectedVehicleId && bookingFormRef.current) {
+      bookingFormRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [selectedVehicleId]);
+
   const onBook = handleSubmit(async (values) => {
-    if (!session.data || !selectedVehicleId) return;
+    if (!session.data) {
+      setBookingError("Please sign in to book a vehicle.");
+      return;
+    }
+    if (!selectedVehicleId) return;
     setBookingError(null);
 
-    const selectedVehicle = query.data?.data.find((vehicle) => vehicle.id === selectedVehicleId);
     if (!selectedVehicle) {
       setBookingError("Selected vehicle not found. Please refresh and try again.");
       return;
@@ -132,15 +179,48 @@ export function VehiclesPage() {
     setSelectedVehicleId(null);
   });
 
+  const onStartEdit = (vehicle: Vehicle) => {
+    setEditingVehicle(vehicle);
+    resetEditForm({
+      name: vehicle.name,
+      brand: vehicle.brand,
+      model: vehicle.model,
+      pricePerDay: vehicle.pricePerDay,
+    });
+  };
+
+  const onEditVehicle = handleSubmitEdit(async (values) => {
+    if (!editingVehicle) return;
+
+    await updateVehicleMutation.mutateAsync({
+      vehicleId: editingVehicle.id,
+      input: values,
+    });
+
+    setEditingVehicle(null);
+  });
+
   return (
     <div className="panel stack">
       <PageHeader
         title="Vehicles"
-        subtitle={isUser ? "Browse and book available vehicles" : "Fleet inventory and availability"}
+        subtitle={isUser || isGuest ? "Browse and book available vehicles" : "Fleet inventory and availability"}
         action={
-          <span className="tag">
-            <CarFront size={12} /> {query.data?.total ?? 0} total
-          </span>
+          <div className="row">
+            <span className="tag">
+              <CarFront size={12} /> {query.data?.total ?? 0} total
+            </span>
+            {isGuest ? (
+              <>
+                <button type="button" className="secondary" onClick={() => void navigate({ to: "/login" })}>
+                  Login
+                </button>
+                <button type="button" className="primary" onClick={() => void navigate({ to: "/register" })}>
+                  Register
+                </button>
+              </>
+            ) : null}
+          </div>
         }
       />
 
@@ -203,7 +283,7 @@ export function VehiclesPage() {
               <th>Status</th>
               <th>Price/Day</th>
               <th>Reg #</th>
-              {isUser ? <th>Action</th> : null}
+              {isUser || isAdmin || isGuest ? <th>Action</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -226,6 +306,22 @@ export function VehiclesPage() {
                       {vehicle.status === "AVAILABLE" ? "Book" : "Unavailable"}
                     </button>
                   </td>
+                ) : isAdmin ? (
+                  <td>
+                    <button type="button" className="secondary" onClick={() => onStartEdit(vehicle)}>
+                      Edit
+                    </button>
+                  </td>
+                ) : isGuest ? (
+                  <td>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => void navigate({ to: "/login", search: { redirect: "/vehicles" } })}
+                    >
+                      Login to Book
+                    </button>
+                  </td>
                 ) : null}
               </tr>
             ))}
@@ -234,8 +330,19 @@ export function VehiclesPage() {
       ) : null}
 
       {isUser && selectedVehicleId ? (
-        <section className="panel stack" style={{ background: "#f6fcff", borderColor: "#cce0ee" }}>
-          <PageHeader title="Book Vehicle" subtitle={`Vehicle ID: ${selectedVehicleId}`} />
+        <section
+          ref={bookingFormRef}
+          className="panel stack"
+          style={{ background: "#f6fcff", borderColor: "#cce0ee" }}
+        >
+          <PageHeader
+            title="Book Vehicle"
+            subtitle={
+              selectedVehicle
+                ? `${selectedVehicle.name} (${selectedVehicle.brand} ${selectedVehicle.model})`
+                : `Vehicle ID: ${selectedVehicleId}`
+            }
+          />
           <form className="grid cols-2" onSubmit={onBook}>
             <FormField label="Start Date" error={errors.startDate?.message}>
               <input type="date" {...register("startDate")} />
@@ -261,6 +368,41 @@ export function VehiclesPage() {
               </button>
               <button className="primary" type="submit" disabled={bookingMutation.isPending}>
                 {bookingMutation.isPending ? "Booking..." : "Confirm Booking"}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {isAdmin && editingVehicle ? (
+        <section className="panel stack" style={{ background: "#f6fcff", borderColor: "#cce0ee" }}>
+          <PageHeader title="Edit Vehicle" subtitle={`Vehicle ID: ${editingVehicle.id}`} />
+          <form className="grid cols-2" onSubmit={onEditVehicle}>
+            <FormField label="Name" error={editErrors.name?.message}>
+              <input {...registerEdit("name")} />
+            </FormField>
+            <FormField label="Brand" error={editErrors.brand?.message}>
+              <input {...registerEdit("brand")} />
+            </FormField>
+            <FormField label="Model" error={editErrors.model?.message}>
+              <input {...registerEdit("model")} />
+            </FormField>
+            <FormField label="Price Per Day" error={editErrors.pricePerDay?.message}>
+              <input type="number" step="0.01" {...registerEdit("pricePerDay")} />
+            </FormField>
+
+            {updateVehicleMutation.error ? (
+              <span className="error" style={{ gridColumn: "1 / -1" }}>
+                {updateVehicleMutation.error.message}
+              </span>
+            ) : null}
+
+            <div className="row" style={{ gridColumn: "1 / -1", justifyContent: "flex-end" }}>
+              <button type="button" className="secondary" onClick={() => setEditingVehicle(null)}>
+                Cancel
+              </button>
+              <button className="primary" type="submit" disabled={updateVehicleMutation.isPending}>
+                {updateVehicleMutation.isPending ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </form>

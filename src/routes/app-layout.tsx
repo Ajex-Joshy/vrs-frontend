@@ -25,9 +25,11 @@ export function AppLayout() {
         </div>
 
         <nav className="stack" style={{ gap: "0.4rem" }}>
-          <Link to="/app" className={pathname === "/app" ? "active" : ""}>
-            <LayoutDashboard size={16} /> Dashboard
-          </Link>
+          {user?.role === "ADMIN" ? (
+            <Link to="/app" className={pathname === "/app" ? "active" : ""}>
+              <LayoutDashboard size={16} /> Dashboard
+            </Link>
+          ) : null}
           <Link to="/app/vehicles" className={pathname === "/app/vehicles" ? "active" : ""}>
             <Car size={16} /> Vehicles
           </Link>

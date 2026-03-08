@@ -18,12 +18,33 @@ interface ApiErrorEnvelope {
   code?: string;
   message?: string;
   error?: string;
+  details?: {
+    formErrors?: string[];
+    fieldErrors?: Record<string, string[]>;
+  };
 }
 
 const resolveUrl = (path: string): string => {
   if (path.startsWith("http")) return path;
   const normalized = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE_URL}${normalized}`;
+};
+
+const extractDetailedErrorMessage = (payload: ApiErrorEnvelope | ApiEnvelope<unknown> | null) => {
+  if (!payload || !("details" in payload) || !payload.details) return undefined;
+
+  const formError = payload.details.formErrors?.find(Boolean);
+  if (formError) return formError;
+
+  const fieldErrors = payload.details.fieldErrors;
+  if (!fieldErrors) return undefined;
+
+  for (const messages of Object.values(fieldErrors)) {
+    const firstMessage = messages?.find(Boolean);
+    if (firstMessage) return firstMessage;
+  }
+
+  return undefined;
 };
 
 export const apiFetch = async <T>(
@@ -50,7 +71,9 @@ export const apiFetch = async <T>(
     | ApiEnvelope<T>
     | ApiErrorEnvelope
     | null;
+  const detailedMessage = extractDetailedErrorMessage(payload);
   const message =
+    detailedMessage ||
     (payload && "message" in payload ? payload.message : undefined) ||
     (payload && "error" in payload ? payload.error : undefined) ||
     `Request failed with status ${response.status}`;

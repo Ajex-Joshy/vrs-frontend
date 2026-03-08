@@ -9,6 +9,13 @@ export interface CreateVehicleInput {
   pricePerDay: number;
 }
 
+export interface UpdateVehicleInput {
+  name?: string;
+  brand?: string;
+  model?: string;
+  pricePerDay?: number;
+}
+
 export interface ListVehiclesParams {
   page?: number;
   limit?: number;
@@ -36,5 +43,11 @@ export const listVehicles = (params: ListVehiclesParams = {}) => {
 export const createVehicle = (input: CreateVehicleInput) =>
   apiFetch<Vehicle>("/vehicles", {
     method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const updateVehicle = (vehicleId: string, input: UpdateVehicleInput) =>
+  apiFetch<Vehicle>(`/vehicles/${vehicleId}`, {
+    method: "PATCH",
     body: JSON.stringify(input),
   });

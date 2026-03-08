@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { FormField } from "@/components/ui/form-field";
 import { cancelRental, listRentals, returnRental } from "@/features/rentals/api";
+import { listVehicles } from "@/features/vehicles/api";
 import { useSession } from "@/features/auth/auth-query";
 
 export function RentalsPage() {
@@ -24,6 +25,24 @@ export function RentalsPage() {
         sortOrder,
       }),
   });
+  const vehiclesQuery = useQuery({
+    queryKey: ["vehicles", "rental-lookup"],
+    queryFn: () =>
+      listVehicles({
+        page: 1,
+        limit: 200,
+        sortBy: "name",
+        sortOrder: "asc",
+      }),
+  });
+
+  const vehicleNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const vehicle of vehiclesQuery.data?.data ?? []) {
+      map.set(vehicle.id, `${vehicle.name} (${vehicle.brand} ${vehicle.model})`);
+    }
+    return map;
+  }, [vehiclesQuery.data]);
 
   const cancelMutation = useMutation({
     mutationFn: cancelRental,
@@ -96,7 +115,7 @@ export function RentalsPage() {
               <tr key={rental.id}>
                 <td>{rental.id.slice(0, 8)}...</td>
                 {isAdmin ? <td>{rental.userId.slice(0, 8)}...</td> : null}
-                <td>{rental.vehicleId.slice(0, 8)}...</td>
+                <td>{vehicleNameById.get(rental.vehicleId) ?? `${rental.vehicleId.slice(0, 8)}...`}</td>
                 <td>{rental.status}</td>
                 <td>{new Date(rental.startDate).toLocaleDateString()}</td>
                 <td>{new Date(rental.endDate).toLocaleDateString()}</td>

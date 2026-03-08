@@ -55,10 +55,19 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: async () => {
-    const session = await queryClient.ensureQueryData(sessionQueryOptions());
-    throw redirect({ to: session ? "/app" : "/login" });
+    const session = await queryClient.fetchQuery(sessionQueryOptions());
+    if (!session) {
+      throw redirect({ to: "/vehicles" });
+    }
+    throw redirect({ to: session.role === "ADMIN" ? "/app" : "/app/vehicles" });
   },
   component: () => null,
+});
+
+const publicVehiclesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/vehicles",
+  component: VehiclesPage,
 });
 
 const registerRoute = createRoute({
@@ -78,6 +87,12 @@ const appRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
+  beforeLoad: async () => {
+    const session = await queryClient.fetchQuery(sessionQueryOptions());
+    if (session?.role === "USER") {
+      throw redirect({ to: "/app/vehicles" });
+    }
+  },
   component: DashboardPage,
 });
 
@@ -108,6 +123,7 @@ const adminNewVehicleRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
+  publicVehiclesRoute,
   loginRoute,
   registerRoute,
   appRoute.addChildren([
