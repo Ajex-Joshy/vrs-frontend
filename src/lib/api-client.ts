@@ -1,0 +1,66 @@
+import { getAccessToken, clearAccessToken } from "@/features/auth/auth-storage";
+import type { ApiEnvelope } from "@/lib/types";
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+interface ApiErrorEnvelope {
+  ok: false;
+  code?: string;
+  message?: string;
+  error?: string;
+}
+
+const resolveUrl = (path: string): string => {
+  if (path.startsWith("http")) return path;
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+};
+
+export const apiFetch = async <T>(
+  path: string,
+  init: RequestInit = {},
+  auth = true,
+): Promise<T> => {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+
+  if (auth) {
+    const token = getAccessToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
+  const response = await fetch(resolveUrl(path), {
+    ...init,
+    headers,
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | ApiEnvelope<T>
+    | ApiErrorEnvelope
+    | null;
+  const message =
+    (payload && "message" in payload ? payload.message : undefined) ||
+    (payload && "error" in payload ? payload.error : undefined) ||
+    `Request failed with status ${response.status}`;
+
+  if (!response.ok || !payload?.ok) {
+    if (response.status === 401) {
+      clearAccessToken();
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  return payload.data;
+};
