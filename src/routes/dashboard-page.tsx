@@ -80,6 +80,10 @@ export function DashboardPage() {
         </div>
       </section>
 
+      {vehicles.error ? <p className="error">Vehicles: {vehicles.error.message}</p> : null}
+      {rentals.error ? <p className="error">Rentals: {rentals.error.message}</p> : null}
+      {payments.error ? <p className="error">Payments: {payments.error.message}</p> : null}
+
       <section className="grid cols-2">
         <div className="panel">
           <h3 style={{ margin: "0 0 0.5rem" }}>Rental Status Mix</h3>

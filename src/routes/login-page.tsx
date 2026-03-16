@@ -29,7 +29,12 @@ export function LoginPage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    await loginMutation.mutateAsync(values);
+    try {
+      await loginMutation.mutateAsync(values);
+    } catch {
+      return;
+    }
+
     await navigate({ to: "/app" });
   });
 

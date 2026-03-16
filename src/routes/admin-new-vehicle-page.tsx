@@ -35,7 +35,12 @@ export function AdminNewVehiclePage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    await createMutation.mutateAsync(values);
+    try {
+      await createMutation.mutateAsync(values);
+    } catch {
+      return;
+    }
+
     reset();
   });
 

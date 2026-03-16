@@ -252,6 +252,24 @@ nav a.active {
   box-shadow: 0 16px 34px -30px #0a1f31;
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #08182180;
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.modal-card {
+  width: min(520px, 100%);
+  background: var(--surface-strong);
+  border: 1px solid #cfdbe5;
+  box-shadow: 0 24px 60px -28px #07162066;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

@@ -1,25 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { FormField } from "@/components/ui/form-field";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { cancelRental, listRentals, returnRental } from "@/features/rentals/api";
 import { listVehicles } from "@/features/vehicles/api";
 import { useSession } from "@/features/auth/auth-query";
+import { getEnumParam, getNumberParam, readSearchParams, replaceSearchParams } from "@/lib/url-search";
 
 export function RentalsPage() {
+  const initialSearchParams = readSearchParams();
   const queryClient = useQueryClient();
   const session = useSession();
   const isAdmin = session.data?.role === "ADMIN";
-  const [status, setStatus] = useState<"" | "PENDING" | "ACTIVE" | "COMPLETED" | "CANCELLED">("");
-  const [sortBy, setSortBy] = useState<"startDate" | "endDate" | "createdAt">("createdAt");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [status, setStatus] = useState<"" | "PENDING" | "ACTIVE" | "COMPLETED" | "CANCELLED">(() =>
+    getEnumParam(initialSearchParams, "status", ["", "PENDING", "ACTIVE", "COMPLETED", "CANCELLED"] as const, ""),
+  );
+  const [sortBy, setSortBy] = useState<"startDate" | "endDate" | "createdAt">(() =>
+    getEnumParam(initialSearchParams, "sortBy", ["startDate", "endDate", "createdAt"] as const, "createdAt"),
+  );
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() =>
+    getEnumParam(initialSearchParams, "sortOrder", ["asc", "desc"] as const, "desc"),
+  );
+  const [page, setPage] = useState(() => getNumberParam(initialSearchParams, "page", 1));
+  const [limit, setLimit] = useState(() => getNumberParam(initialSearchParams, "limit", 20));
 
   const rentalsQuery = useQuery({
-    queryKey: ["rentals", { status, sortBy, sortOrder }],
+    queryKey: ["rentals", { status, sortBy, sortOrder, page, limit }],
     queryFn: () =>
       listRentals({
-        page: 1,
-        limit: 20,
+        page,
+        limit,
         status: status ? [status] : undefined,
         sortBy,
         sortOrder,
@@ -58,6 +69,21 @@ export function RentalsPage() {
     },
   });
 
+  const onLimitChange = (nextLimit: number) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
+
+  useEffect(() => {
+    replaceSearchParams({
+      status: status || undefined,
+      sortBy,
+      sortOrder,
+      page,
+      limit,
+    });
+  }, [limit, page, sortBy, sortOrder, status]);
+
   return (
     <div className="panel stack">
       <PageHeader
@@ -67,7 +93,13 @@ export function RentalsPage() {
 
       <section className="grid cols-2">
         <FormField label="Status">
-          <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
+          <select
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as typeof status);
+              setPage(1);
+            }}
+          >
             <option value="">All statuses</option>
             <option value="PENDING">PENDING</option>
             <option value="ACTIVE">ACTIVE</option>
@@ -77,7 +109,13 @@ export function RentalsPage() {
         </FormField>
         <div className="row" style={{ alignItems: "end", gap: "0.6rem" }}>
           <FormField label="Sort By">
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.target.value as typeof sortBy);
+                setPage(1);
+              }}
+            >
               <option value="createdAt">createdAt</option>
               <option value="startDate">startDate</option>
               <option value="endDate">endDate</option>
@@ -86,7 +124,10 @@ export function RentalsPage() {
           <FormField label="Order">
             <select
               value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}
+              onChange={(event) => {
+                setSortOrder(event.target.value as typeof sortOrder);
+                setPage(1);
+              }}
             >
               <option value="desc">desc</option>
               <option value="asc">asc</option>
@@ -96,6 +137,11 @@ export function RentalsPage() {
       </section>
 
       {rentalsQuery.error ? <span className="error">{rentalsQuery.error.message}</span> : null}
+      {vehiclesQuery.error ? (
+        <span className="error">
+          Unable to load vehicle lookup data. Showing rental IDs only.
+        </span>
+      ) : null}
 
       {rentalsQuery.data ? (
         <table>
@@ -126,7 +172,11 @@ export function RentalsPage() {
                       className="secondary"
                       disabled={rental.status === "COMPLETED" || rental.status === "CANCELLED"}
                       onClick={async () => {
-                        await cancelMutation.mutateAsync(rental.id);
+                        try {
+                          await cancelMutation.mutateAsync(rental.id);
+                        } catch {
+                          return;
+                        }
                       }}
                     >
                       Cancel
@@ -136,7 +186,11 @@ export function RentalsPage() {
                       className="primary"
                       disabled={rental.status !== "ACTIVE"}
                       onClick={async () => {
-                        await returnMutation.mutateAsync(rental.id);
+                        try {
+                          await returnMutation.mutateAsync(rental.id);
+                        } catch {
+                          return;
+                        }
                       }}
                     >
                       Return
@@ -147,6 +201,17 @@ export function RentalsPage() {
             ))}
           </tbody>
         </table>
+      ) : null}
+
+      {rentalsQuery.data ? (
+        <PaginationControls
+          page={page}
+          limit={limit}
+          total={rentalsQuery.data.total}
+          onPageChange={setPage}
+          onLimitChange={onLimitChange}
+          isLoading={rentalsQuery.isFetching}
+        />
       ) : null}
 
       {cancelMutation.error ? <span className="error">{cancelMutation.error.message}</span> : null}

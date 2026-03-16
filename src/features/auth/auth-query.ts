@@ -19,7 +19,8 @@ export const sessionQueryOptions = () =>
           clearAccessToken();
           return null;
         }
-        throw error;
+        // Avoid crashing route loaders on temporary/proxy/backend failures.
+        return null;
       }
     },
   });

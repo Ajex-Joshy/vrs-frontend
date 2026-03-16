@@ -51,3 +51,8 @@ export const updateVehicle = (vehicleId: string, input: UpdateVehicleInput) =>
     method: "PATCH",
     body: JSON.stringify(input),
   });
+
+export const deleteVehicle = (vehicleId: string) =>
+  apiFetch<{ deleted: boolean }>(`/vehicles/${vehicleId}`, {
+    method: "DELETE",
+  });

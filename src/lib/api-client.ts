@@ -1,7 +1,11 @@
 import { getAccessToken, clearAccessToken } from "@/features/auth/auth-storage";
 import type { ApiEnvelope } from "@/lib/types";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+const configuredApiBaseUrl =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+
+// In local dev, prefer Vite proxy to avoid CORS/preflight issues for auth-protected routes.
+const API_BASE_URL = import.meta.env.DEV ? "" : configuredApiBaseUrl;
 
 export class ApiError extends Error {
   constructor(

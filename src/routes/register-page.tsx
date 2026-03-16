@@ -38,7 +38,12 @@ export function RegisterPage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    await registerMutation.mutateAsync(values);
+    try {
+      await registerMutation.mutateAsync(values);
+    } catch {
+      return;
+    }
+
     await navigate({ to: "/login" });
   });
 
